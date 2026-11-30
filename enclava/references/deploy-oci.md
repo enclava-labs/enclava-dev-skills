@@ -211,9 +211,9 @@ enclava status     # expect: Status: running, TEE: unlocked, Unlock: unlocked
 enclava key backup --out "$HOME/.enclava/my-app-recovery.json"
 ```
 
-If deploys will be unattended (restarts without a human), consider
-`enclava auto-unlock enable --image <image>@sha256:<digest>` — but only after the
-password-mode first deploy succeeded.
+If deploys will be unattended (restarts without a human), drive the unlock from
+your own runner — `enclava unlock --app <name> --password-file PATH` after each
+restart. Auto-unlock is disabled (`enclava auto-unlock enable` is refused).
 
 ## Common failures on this path
 
@@ -222,5 +222,5 @@ password-mode first deploy succeeded.
 | `tee_error: … (os error 30)` read-only bind | Missing `VOLUME` for a `storage.paths` entry — add it, redeploy. |
 | `portable_verification_material_unavailable` | CAP could not assemble portable signature/provenance material. One common cause is a cosign 2.x legacy `.sig` object without portable DSSE material; re-signing with the generated cosign 3.x workflow fixes that case. Registry/referrer errors, missing provenance, malformed bundles, and size limits share this code — inspect both signature and provenance objects. |
 | Deploy rejected on signature/identity | Signer subject doesn't match what signed the image — check workflow filename/branch in the subject, re-run the `cosign verify` above. |
-| First deploy in auto mode fails | Expected — current CLIs reject it up front at `create`; older CLIs fail at boot after ~a minute. Either way: `[unlock] mode` must be `password` for the first deploy. |
+| First deploy in auto mode fails | Expected — `auto` mode is disabled (`enclava auto-unlock enable` is refused too). Use password mode. |
 | `Status: drifted`, later deploys no-op | `enclava destroy --app <name> --force`, then `create` + `deploy` from clean (destroy first — the app name and escrow interact; see the day-2 reference before recreating with the same name). |

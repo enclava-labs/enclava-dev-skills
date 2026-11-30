@@ -74,17 +74,16 @@ Password mode (the default):
   follow-up `enclava unlock` reporting "not locked" is expected.
 - **`enclava change-password`** re-wraps under a new password (needs the old one).
 
-Auto-unlock (manual OCI apps only, for unattended restarts):
+Auto-unlock is **disabled** — do not offer it:
 
-- A **first deploy must be password mode** because no owner seed exists before claim;
-  current `create` rejects `unlock.mode = "auto"` up front. Deploy password-first,
-  then run `enclava auto-unlock enable --image <image>@sha256:<digest>`. This wraps
-  the owner seed for **KBS-attestation-gated release**: KBS returns the encrypted
-  envelope only to a guest that passes attestation; it is not TEE-hardware sealing.
-  The command also binds the digest into a signed redeploy descriptor.
-  `enclava auto-unlock disable --image <image>@sha256:<digest>` returns to
-  password-on-restart. Both transitions currently require local `enclava.toml`, so
-  hosted template apps cannot use them.
+- `enclava auto-unlock enable` is refused by current releases (`auto_unlock_disabled`): the
+  old implementation let anyone with read access to the platform's storage recompute the
+  wrap key. Password mode is the only unlock mode, so unattended restarts need the
+  customer's own runner calling `enclava unlock --app NAME --password-file PATH` after
+  each restart (the console's attention strip and the lock-notice email say when).
+- `enclava auto-unlock disable --image <image>@sha256:<digest>` still exists to convert a
+  legacy auto-mode app back to password mode (needs local `enclava.toml`); the
+  replacement guest then needs an owner unlock.
 
 Known failure mode — **stale owner seed after a waived destroy**: if
 `destroy --abandon-teardown` finishes a destroy whose workload teardown could not
@@ -106,7 +105,7 @@ design — the app remains in the deleting state and stays wired.
 | Observe | `status [--app] [--json]`, `logs [--app] [-f] [--log-private-key-file PATH]`, `log-key generate/list/select/revoke` |
 | Config | `config set K=V…` (local `enclava.toml`; no `--app`), `config get [--json]` (names only), `config unset K` |
 | Templates | `template list [--json]`, `template deploy [slug] --name N [--ssh-public-key-file PATH]`, `template ssh-command --name N --wait [--json]` |
-| Ownership | `claim`, `unlock`, `recover`, `change-password`, `auto-unlock enable/disable` |
+| Ownership | `claim`, `unlock`, `recover`, `change-password`, `auto-unlock enable` (refused) / `disable` (legacy conversion) |
 | Lifecycle | `rollback [--to ID]` (without `--to` it confirms the default target), `destroy [--app] [--force] [--abandon-teardown]` |
 | Global | `--no-input` (env `ENCLAVA_NO_INPUT`) on any command: never prompt — take defaults or fail naming the flag that replaces the prompt |
 | Identity | `signer set/rotate`, `org create/switch/invite/members/keyring`, `key status/backup/restore/setup/rotate-owner` |
