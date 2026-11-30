@@ -105,12 +105,12 @@ copy of the password. Practical rules:
    app *inherits* it — claim fails `already_claimed`, unlocks silently land
    wrong-password (`TEE: locked`, no error). Fix: `recover` with the **old** app's
    mnemonic. Prevent: prefer destroying while the app is healthy.
-5. **Unattended restarts (manual OCI apps only)**:
-   `enclava auto-unlock enable --image <img>@sha256:<digest>` wraps the seed for
-   KBS-attestation-gated release; `disable` returns to password-on-restart. Both need
-   the digest-pinned image and local `enclava.toml` to build a signed redeploy
-   descriptor, and take the unlock password via prompt or `--password-file`.
-   Hosted template apps cannot switch modes with the current CLI.
+5. **Unattended restarts**: auto-unlock is disabled — `enclava auto-unlock enable` is
+   refused by current releases. Use the customer's own runner:
+   `enclava unlock --app NAME --password-file PATH` after each restart (the console's
+   attention strip and the lock-notice email say when). `enclava auto-unlock disable
+   --image <img>@sha256:<digest>` still converts a legacy auto-mode app back to
+   password mode (needs local `enclava.toml`).
 
 If both password and mnemonic are gone, the encrypted volume is unrecoverable by
 design — the platform cannot help; say so plainly rather than suggesting tricks.
