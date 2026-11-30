@@ -49,7 +49,18 @@ memory = "1Gi"
 path = "/health"
 interval = 30
 timeout = 5
+
+# [egress] — outbound network, fixed at `create` (cap#411, CLI ≥ v0.1.20).
+# Default "restricted": platform endpoints + the allowlist only. An app that
+# must reach internet hosts you cannot list up front needs public_internet.
+# [egress]
+# mode = "public_internet"
+# allowlist = [{ host = "api.example.com", ports = [443] }]
 ```
+
+An app that "is healthy but cannot reach anything" on the default is not broken:
+`restricted` blocks public internet egress by design. Set `[egress]` before
+`create`; the mode cannot change afterwards (recreate the app).
 
 There is no "no storage" default: with the `[storage]` section absent, CAP still
 defaults `paths = ["/data"]`. A stateless app must opt out explicitly:

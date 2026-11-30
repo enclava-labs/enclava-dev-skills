@@ -31,7 +31,8 @@ Useful flags:
 | `--ssh-public-key KEY` | Key as an argument; repeatable. |
 | `--no-wait` / `--ssh-timeout-seconds N` | Don't block on endpoint readiness (default waits up to 600s). |
 | `--storage-password-file PATH` | Password-mode storage, no-prompt claim/unlock (same semantics as the OCI path). |
-| `--log-key KEY_ID` / `--generate-log-key KEY_ID` | Bind org log-encryption to this deploy (see day-2 for the logs ceremony). |
+| `--log-key KEY_ID` / `--generate-log-key KEY_ID` | Bind org log-encryption to this deploy (see day-2 for the logs ceremony). `--generate-log-key` creates the key and writes its private half to `--log-private-key-file PATH`; the two key flags conflict. Create that file 0600 — it decrypts the app's logs. |
+| `--set KEY=VALUE` / `--set-file KEY=PATH` | Config the template accepts, delivered to the TEE over the same channel as `deploy --set`/`--set-file` (cap#413; CLI ≥ v0.1.21). Secrets only via `--set-file`. |
 
 ## 3. Get the SSH command
 
@@ -56,7 +57,8 @@ Hosted apps have no local `enclava.toml`. For commands that support `--app` — 
 `status`, `logs`, `unlock`, `recover`, and `destroy` — pass the hosted name explicitly.
 Not every app operation supports that flag: `config set` and `auto-unlock` always load
 local `enclava.toml`, so they cannot address hosted apps; generic `deploy` is not a
-hosted restart command.
+hosted restart command. Config for a hosted app goes in at deploy time
+(`template deploy --set`/`--set-file`).
 
 ## Notes and limits
 
@@ -70,3 +72,33 @@ hosted restart command.
 - SSH lands in the workload's `web` container — a minimal device namespace. Absent
   `/dev/sev*` or sparse `lsblk` output there is a namespace artifact, not a fault;
   `enclava status` is the authoritative state.
+
+## Other templates: `routstr-node`
+
+`enclava template deploy routstr-node --name <app>` is zero-config: the Routstr node
+generates its Nostr identity, secret key and wallet on first boot, and the template
+allows public-internet egress (it must reach Cashu mints, Nostr relays and model
+providers). What an agent needs to know:
+
+- **The first-boot admin password exists only in the logs.** Generate a log key at
+  the first deploy (`--generate-log-key KEY_ID --log-private-key-file PATH`); without
+  a bound key `enclava logs` refuses `encrypted_logs_required` and the one-time
+  password is unreachable. It is printed once per fresh node; a redeploy never
+  reprints it.
+- **Configuration lives in the app's own dashboard** (`https://<domain>/admin`):
+  providers, pricing, mints, relays, and the public `HTTP URL` that triggers the
+  Nostr listing. `template deploy --set`/`--set-file` deliver environment config the
+  same way `deploy` does.
+- **Restarts need `enclava unlock --app <app> --password-file …`** (password mode).
+  Until then the app hostname cannot serve at all — a locked guest fails TLS (the
+  certs live on the sealed volume), not a friendly 423; `enclava status` shows
+  `TEE: locked`. Script on the TEE line, not the status word: released CLIs through
+  v0.1.22 print `Status: partial` / `Evidence: tee_unavailable` beside it (the
+  friendlier `Status: locked` + hint is cap#461, unreleased).
+- **It holds funds**: `/app/.wallet` and `/data` are on the encrypted volume.
+  `enclava key backup` after the claim exports the recovery path to that volume —
+  it does not copy the wallet; losing the password and the backup loses the sats.
+
+The walkthrough, including the verification story (image and signer from
+`template list --json`, `enclava verify` against a published policy):
+https://docs.enclava.dev/use-cases/routstr-node
