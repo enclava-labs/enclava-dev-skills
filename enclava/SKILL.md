@@ -105,7 +105,7 @@ design — the app remains in the deleting state and stays wired.
 | Observe | `status [--app] [--json]`, `logs [--app] [-f] [--log-private-key-file PATH]`, `log-key generate/list/select/revoke` |
 | Config | `config set K=V…` (local `enclava.toml`; no `--app`), `config get [--json]` (names only), `config unset K` |
 | Templates | `template list [--json]`, `template deploy [slug] --name N [--ssh-public-key-file PATH]`, `template ssh-command --name N --wait [--json]` |
-| Ownership | `claim`, `unlock`, `recover`, `change-password`, `auto-unlock enable/disable` |
+| Ownership | `claim`, `unlock`, `recover`, `change-password`, `auto-unlock enable` (refused) / `disable` (legacy conversion) |
 | Lifecycle | `rollback [--to ID]` (without `--to` it confirms the default target), `destroy [--app] [--force] [--abandon-teardown]` |
 | Global | `--no-input` (env `ENCLAVA_NO_INPUT`) on any command: never prompt — take defaults or fail naming the flag that replaces the prompt |
 | Identity | `signer set/rotate`, `org create/switch/invite/members/keyring`, `key status/backup/restore/setup/rotate-owner` |

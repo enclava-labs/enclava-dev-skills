@@ -52,11 +52,12 @@ At password-mode claim, the TEE generates a random 32-byte **owner seed**. Argon
 HKDF derive a password wrapping key that encrypts that seed; the volume keys derive
 from the seed itself. The control plane and KBS never receive the plaintext password or
 seed. A BIP39 **recovery mnemonic** is an independent representation of the same seed,
-not a copy of the password. Auto-unlock stores another encrypted seed envelope that KBS
-releases only to a guest passing attestation (**KBS-attestation-gated wrapping**, not
-VMPCK hardware sealing) for unattended restarts. A password-mode app with no usable
-password or recovery copy has no platform backdoor; auto-unlock is not a substitute for
-an owner backup.
+not a copy of the password. Legacy auto-unlock stored another encrypted seed envelope that KBS released only to a
+guest passing attestation (**KBS-attestation-gated wrapping**, not VMPCK hardware sealing).
+Current releases refuse new auto-unlock enablement because that envelope's wrap key was
+recomputable from platform-readable storage. Password mode is the only mode for new use,
+so unattended restarts require an owner-controlled unlock runner. A password-mode app
+with no usable password or recovery copy has no platform backdoor.
 
 **5. The live report is nonce-fresh; supporting material may be cached.** A live
 verification fetches a proof bundle from

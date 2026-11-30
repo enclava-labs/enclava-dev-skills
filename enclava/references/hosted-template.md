@@ -66,7 +66,7 @@ hosted restart command.
   manual apps. After a restart, run `enclava unlock --app shell`; back up the mnemonic
   after the first claim.
 - Unlock mode is **fixed by the template definition** — `debian-ssh-frp` is password
-  mode, with no deploy-time or current post-deploy switch to auto-unlock.
+  mode. Auto-unlock is disabled for new use; no mode switch is offered.
 - SSH lands in the workload's `web` container — a minimal device namespace. Absent
   `/dev/sev*` or sparse `lsblk` output there is a namespace artifact, not a fault;
   `enclava status` is the authoritative state.
