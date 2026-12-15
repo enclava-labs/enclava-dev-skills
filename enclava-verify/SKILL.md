@@ -29,7 +29,8 @@ enclava verify --bundle saved-bundle.bin --policy trust-policy.json [--json]   #
 - **Saved evidence differs by version.** A saved v1 bundle holds everything a later
   `verify --bundle` needs. A saved v2 response does not: `verify --bundle` fetches its
   material from the origin again, and fails with "material … is no longer served"
-  once the app has been redeployed or restarted. For a standalone record use
+  once the app has been redeployed or restarted, and sometimes sooner, because the
+  app refreshes that material from time to time. For a standalone record use
   `describe --save-bundle`, which always fetches a complete v1 bundle.
 
 ## What a live verification does
@@ -75,6 +76,7 @@ workflow:
    - Target-presented authority: `trusted_org_keyring_sha256` and
      `trusted_policy_signing_pubkeys`. Copying these unverified inherits whatever
      authority the target selected.
+
    For the hosted platform, https://docs.enclava.dev/reference/platform-releases lists
    each release's launch measurement, sidecar digests, release version, runtime class
    and policy-signing key. An app moves to a new release only at its next deploy. Add
@@ -82,6 +84,7 @@ workflow:
    match is enough); otherwise `verify` fails at `platform.release`
    (`PLATFORM_RELEASE_REJECTED`) or `platform.sidecars` (`SIDECAR_DIGEST_REJECTED`)
    after the redeploy.
+
    The skeleton cannot infer your Sigstore trust policy: every Sigstore value is a
    `REPLACE_WITH_…` placeholder. Populate the Fulcio roots/hashes, Rekor key,
    certificate identity, OIDC issuer, source repository, workflow ref, and provenance
