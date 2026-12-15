@@ -25,13 +25,14 @@ enclava verify --bundle saved-bundle.bin --policy trust-policy.json [--json]   #
   canonical result schema (for CI); `--save-bundle` captures the exact live bytes.
   From CLI v0.1.23 `verify` asks the app for proof bundle v2
   (`application/vnd.enclava.proof-bundle.v2`) and falls back to v1 when the app does
-  not offer it; the policy file is the same for both.
-- **Saved evidence differs by version.** A saved v1 bundle holds everything a later
-  `verify --bundle` needs. A saved v2 response does not: `verify --bundle` fetches its
-  material from the origin again, and fails with "material … is no longer served"
-  once the app has been redeployed or restarted, and sometimes sooner, because the
-  app refreshes that material from time to time. For a standalone record use
-  `describe --save-bundle`, which always fetches a complete v1 bundle.
+  not offer it; the policy file is the same for both. A run with `--save-bundle` asks
+  for v1 only (next point).
+- **Saved evidence is standalone from CLI v0.1.24.** A run with `--save-bundle` asks
+  for a v1 bundle, which holds everything a later `verify --bundle` needs. CLI v0.1.23
+  saved the v2 response instead: `verify --bundle` fetches its material from the origin
+  again, and fails with "material … is no longer served" once the app has been
+  redeployed or restarted, and sometimes sooner. Re-save such records with v0.1.24.
+  `describe --save-bundle` saves a standalone v1 bundle on every CLI version.
 
 ## What a live verification does
 
@@ -117,6 +118,6 @@ https://github.com/enclava-labs/confidential-app-examples/tree/main/attested-rng
   before concluding anything worse.
 - For CI or repeat audits: `verify --json` and gate the step on the result (a failed
   appraisal must fail the check); keep the policy + saved bundles under version
-  control as your evidence trail (see *Saved evidence differs by version* above).
+  control as your evidence trail (save them with CLI v0.1.24 or later).
 - `describe` first, always, when facing an unknown target — it tells you what there is
   to pin before you pin anything.
