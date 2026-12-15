@@ -25,12 +25,14 @@ enclava verify --bundle saved-bundle.bin --policy trust-policy.json [--json]   #
   canonical result schema (for CI); `--save-bundle` captures the exact live bytes.
   From CLI v0.1.23 `verify` asks the app for proof bundle v2
   (`application/vnd.enclava.proof-bundle.v2`) and falls back to v1 when the app does
-  not offer it; the policy file is the same for both.
+  not offer it; the policy file is the same for both. A run with `--save-bundle` asks
+  for v1 only (next point).
 - **Saved evidence is standalone from CLI v0.1.24.** A run with `--save-bundle` asks
   for a v1 bundle, which holds everything a later `verify --bundle` needs. CLI v0.1.23
   saved the v2 response instead: `verify --bundle` fetches its material from the origin
   again, and fails with "material … is no longer served" once the app has been
   redeployed or restarted, and sometimes sooner. Re-save such records with v0.1.24.
+  `describe --save-bundle` saves a standalone v1 bundle on every CLI version.
 
 ## What a live verification does
 
