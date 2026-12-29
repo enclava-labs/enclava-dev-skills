@@ -1,7 +1,7 @@
 ---
 name: enclava-concepts
 description: Explain how Enclava and confidential computing work — TEEs, SEV-SNP, remote attestation, proof bundles, encrypted storage, who can read what, and honest protection limits. Use for conceptual or trust questions ("can the operator see my data?", "what does attestation prove?", "what's a TEE/SEV-SNP/proof bundle?", "is my app encrypted?"). For running an appraisal use enclava-verify; for deployment and lifecycle commands use enclava.
-compatibility: Enclava platform and CLI v0.1.x
+compatibility: Enclava platform and CLI v0.1.x (checked against v0.1.23 and v0.1.26)
 ---
 
 # Enclava and confidential computing — the accurate mental model
@@ -56,13 +56,18 @@ not a copy of the password. Legacy auto-unlock stored another encrypted seed env
 guest passing attestation (**KBS-attestation-gated wrapping**, not VMPCK hardware sealing).
 Current releases refuse new auto-unlock enablement because that envelope's wrap key was
 recomputable from platform-readable storage. Password mode is the only mode for new use,
-so unattended restarts require an owner-controlled unlock runner. A password-mode app
-with no usable password or recovery copy has no platform backdoor.
+but restarts need not be manual. Since v0.1.23, `enclava unlock-agent` runs on a
+machine the owner controls. It sends the password from a local file only after
+checking the attested guest, the org-signed deployment and the lock state. The
+platform never holds the password. Without a usable password or recovery copy,
+there is no platform backdoor.
 
 **5. The live report is nonce-fresh; supporting material may be cached.** A live
 verification fetches a proof bundle from
 `/.well-known/confidential/proof-bundle?nonce=<random>` — the SNP report inside is
-bound to that nonce, so an old report cannot satisfy the new challenge. Endorsements
+bound to that nonce, so an old report cannot satisfy the new challenge. Since
+v0.1.23, `enclava verify` requests v2 and accepts v1 if the app only offers v1.
+The format does not change the freshness requirement. Endorsements
 such as the VCEK may be cached; their signatures, chain to the pinned AMD ARK, TCB
 binding, and freshness policy are appraised separately. (See the `enclava-verify`
 skill for the operational side.)
@@ -122,7 +127,8 @@ through a channel the target cannot control.
   scope — review what you pin.
 - *"Where do secrets live?"* — Delivered directly from the client to the TEE after
   attestation; the control plane does not persist or return their plaintext.
-  `enclava config get` lists key names only.
+  `enclava config get` lists key names only. The workload itself receives config
+  values in its environment at boot, even when supplied via `--set-file`.
 - *"What does the proof bundle prove?"* — Its nonce-bound SNP report identifies the
   guest launch measurement and TCB for that live challenge. Policy checks separately
   bind the origin/TLS channel, authorized image artifact and signer/provenance,

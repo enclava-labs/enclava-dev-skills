@@ -9,12 +9,19 @@ secret-handling rules live in the skill spine (`../SKILL.md`) — this file assu
 enclava status [--app NAME] [--json]
 ```
 
-Reads, in order of interest: `Status` (running / drifted / …), `TEE` (unlocked /
-locked), `Unlock`, and `tee_error`. `tee_error` is the in-guest startup failure reason
-from `enclava-init` — when a deploy stalls or an app won't come up, read it first; it
-states the cause without any cluster access. The spine's triage table maps the common
-values. `--json` prints the same facts in a stable shape (`null` means not verified) —
-prefer it for scripted checks.
+Read `Status`, `TEE` and `Unlock`. For startup failures, check `failed_step`
+(the init stage, when supplied) and `tee_error` (the diagnostic). Hosted status
+can name the step even when there's no error text.
+
+Since v0.1.23, an attested locked guest changes a platform `running` or `partial`
+report to `Status: locked`. `status --json` includes the suggested unlock command
+in `next_actions`. Don't infer a lock from `partial` alone.
+
+For automation use `enclava unlock-status --app NAME --json` (omit `--app` for
+all apps in the org). Check each `apps[]` row: require `verified: true` before
+acting on `state`. Otherwise read `reason`; even `locked` can be an unverified
+platform report. A verified row comes from an attested TEE running an org-signed
+deployment.
 
 ## Logs (tenant-encrypted; needs a one-time ceremony)
 
@@ -36,28 +43,41 @@ losing log access (data itself is unaffected).
 ## Config secrets
 
 ```bash
-enclava config set FEATURE_FLAG=enabled  # multiple KEY=VALUE pairs; no --app
-                                          # resolves local enclava.toml only
-enclava config get [--app NAME] [--json]   # lists key NAMES only
-enclava config unset FEATURE_FLAG [--app NAME]
+enclava config set FEATURE_FLAG=enabled --app NAME  # non-secret example
+enclava config get --app NAME --json               # key names only
+enclava config unset FEATURE_FLAG --app NAME
 ```
 
-`config set` has no file-input form: its values appear in the local process arguments
-and may enter shell history, so do not use it for sensitive plaintext. For a manual OCI
-app, prefer `deploy --set-file KEY=PATH`; hosted apps currently have no `config set`
-path because they have no local `enclava.toml`. Values sent through either supported
-path travel directly from the CLI to the attested TEE; the control plane does not
-persist or return their plaintext.
+All three take `--app NAME` for hosted or manual apps; omit it to use the name in
+`enclava.toml`. `config set` writes to the attested TEE, not the local TOML file.
+The running process keeps its environment until the next boot (restart or redeploy,
+then unlock in password mode).
+
+`config set` takes `KEY=VALUE` arguments, not files. Keep sensitive values out of
+local process arguments and shell history: use `--set-file KEY=PATH` with `deploy`
+or `template deploy`. The workload still receives the value in its environment.
 
 ## Custom domains
 
+An app can have **one custom domain**. For a first domain:
+
 ```bash
-enclava domains add app.example.com --app NAME   # returns a TXT challenge
-# publish the TXT record at your DNS, then:
+enclava domains add app.example.com --app NAME
+# Publish the TXT record and, if printed, the ACME delegation CNAME. Wait for DNS.
 enclava domains verify app.example.com --app NAME
-enclava domains list --app NAME [--json]
-enclava domains remove app.example.com --app NAME
+enclava domains list --app NAME --json
 ```
+
+- Neither challenge record routes traffic. Point the hostname itself to the
+  platform domain (`Points at` when shown; otherwise check `domains list`). Use
+  a CNAME for a subdomain or your provider's ALIAS/ANAME at the zone apex.
+- Verification is not certificate issuance. An existing app can restart to pick
+  up the route; unlock it again if needed. The certificate picks up the name on
+  the next deploy. Use the app's normal deployment path.
+- To intentionally replace a different domain, add `--replace` to **both** `add`
+  and `verify`. Re-verifying the current name needs no replacement flag.
+- Only to remove a route: `enclava domains remove app.example.com --app NAME`.
+  This is not a setup step.
 
 ## Rollback and destroy
 
@@ -75,9 +95,9 @@ enclava destroy --app NAME [--force]
   app's mutation lease. Not an error to fix — wait for it to settle (watch `status`),
   then retry. On hosted, a queued destroy may also complete on its own after the
   in-flight operation finishes.
-- Destroy deletes data volumes (PVCs) regardless of pod health. It clears the key
-  escrow only **best-effort via the live pod** — see the stale-escrow rules below
-  before recreating an app with the same name.
+- A hosted `queued` response is not a completed destroy. Wait for completion
+  before reusing the name. Destroy deletes data; if teardown fails, retry when
+  the workload is reachable rather than assuming it was removed.
 
 ## Ownership, recovery, key hygiene (password mode)
 
@@ -89,6 +109,10 @@ copy of the password. Practical rules:
    snapshots the whole org keystore (deploy keys + every stored app mnemonic), so
    re-run it after **every new app claim**; earlier backups omit apps claimed later.
    Verify with `enclava key status [--json]` what's covered locally.
+   If the claim succeeded but its response was lost, an owner with the bootstrap
+   key and password can use `enclava export-mnemonic --app NAME --password-file PATH`
+   to store the same mnemonic in the protected keystore, then repeat the backup.
+   It does not print the mnemonic or reset a lost password.
 2. **Lost password, have mnemonic**:
    ```bash
    enclava recover --app NAME --mnemonic-file M --new-password-file P
@@ -101,16 +125,16 @@ copy of the password. Practical rules:
    come from files via `--current-password-file`/`--new-password-file` for scripted runs).
    `enclava key restore <backup>` re-derives local key material from a backup (e.g.
    new laptop) — after which `deploy`/`claim` work again.
-4. **Stale escrow** (destroy-while-dead): the escrow survives, and a same-named new
-   app *inherits* it — claim fails `already_claimed`, unlocks silently land
-   wrong-password (`TEE: locked`, no error). Fix: `recover` with the **old** app's
-   mnemonic. Prevent: prefer destroying while the app is healthy.
-5. **Unattended restarts**: auto-unlock is disabled — `enclava auto-unlock enable` is
-   refused by current releases. Use the customer's own runner:
-   `enclava unlock --app NAME --password-file PATH` after each restart (the console's
-   attention strip and the lock-notice email say when). `enclava auto-unlock disable
-   --image <img>@sha256:<digest>` still converts a legacy auto-mode app back to
-   password mode (needs local `enclava.toml`).
+4. **Same-name recreation**: if `destroy --abandon-teardown` recorded a waiver,
+   `stale_owner_seed` blocks recreation. Choose another name or ask the operator
+   to resolve the waiver. Do not recover a new app with an old app's mnemonic.
+5. **Unattended restarts** (v0.1.23+): run `enclava unlock-agent --app NAME=PASSWORD_FILE`
+   on a signed-in machine you control. Confirm the org owner's public key out of
+   band and trust it locally first. Use an owner-only password file, never the
+   password itself. The agent polls by default, verifies the guest and org-signed
+   deployment, and reads the file again for each unlock. Update it after rotation.
+   For a single restart use `enclava unlock --app NAME --password-file PATH`.
+   Platform auto-unlock remains disabled for new use.
 
 If both password and mnemonic are gone, the encrypted volume is unrecoverable by
 design — the platform cannot help; say so plainly rather than suggesting tricks.
