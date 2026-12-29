@@ -31,7 +31,7 @@ Useful flags:
 | `--ssh-public-key KEY` | Key as an argument; repeatable. |
 | `--no-wait` / `--ssh-timeout-seconds N` | Don't block on endpoint readiness (default waits up to 600s). |
 | `--storage-password-file PATH` | Password-mode storage, no-prompt claim/unlock (same semantics as the OCI path). |
-| `--log-key KEY_ID` / `--generate-log-key KEY_ID` | Bind org log-encryption to this deploy (see day-2 for the logs ceremony). `--generate-log-key` creates the key and writes its private half to `--log-private-key-file PATH`; the two key flags conflict. Create that file 0600 — it decrypts the app's logs. |
+| `--log-key KEY_ID` / `--generate-log-key KEY_ID` | Bind org log-encryption to this deploy (see day-2 for the logs ceremony). `--generate-log-key` creates the key and writes its private half to `--log-private-key-file PATH`; the two key flags conflict. For a new key, give an unused path; the CLI creates the file owner-only. Do not pre-create an empty file. |
 | `--set KEY=VALUE` / `--set-file KEY=PATH` | Config the template accepts, delivered to the TEE over the same channel as `deploy --set`/`--set-file` (cap#413; CLI ≥ v0.1.21). Secrets only via `--set-file`. |
 
 ## 3. Get the SSH command
@@ -51,14 +51,15 @@ or unexpected username is rejected rather than shown. Use `--json` when scriptin
 enclava status --app shell
 ```
 
-Add `--json` for scripted checks (stable shape; `null` means not verified).
+For scripts, check `status --app shell --json` → `stable_ssh_endpoint.state`
+before using the endpoint. `ready` means the endpoint metadata is valid; it does
+not prove SSH is reachable or storage is unlocked.
 
-Hosted apps have no local `enclava.toml`. For commands that support `--app` — such as
-`status`, `logs`, `unlock`, `recover`, and `destroy` — pass the hosted name explicitly.
-Not every app operation supports that flag: `config set` and `auto-unlock` always load
-local `enclava.toml`, so they cannot address hosted apps; generic `deploy` is not a
-hosted restart command. Config for a hosted app goes in at deploy time
-(`template deploy --set`/`--set-file`).
+Hosted apps have no local `enclava.toml`. Pass `--app shell` to `status`, `logs`,
+`unlock`, `recover`, `destroy` and `config set/get/unset`. For sensitive values use
+`template deploy --set-file KEY=PATH`, not `config set` (see `day-2.md`). Generic
+`deploy` is not a hosted restart command; legacy `auto-unlock disable` still loads
+local `enclava.toml`.
 
 ## Notes and limits
 
@@ -92,9 +93,10 @@ providers). What an agent needs to know:
 - **Restarts need `enclava unlock --app <app> --password-file …`** (password mode).
   Until then the app hostname cannot serve at all — a locked guest fails TLS (the
   certs live on the sealed volume), not a friendly 423; `enclava status` shows
-  `TEE: locked`. Script on the TEE line, not the status word: released CLIs through
-  v0.1.22 print `Status: partial` / `Evidence: tee_unavailable` beside it (the
-  friendlier `Status: locked` + hint is cap#461, unreleased).
+  `TEE: locked`. Through v0.1.22 this could appear beside `Status: partial`.
+  Since v0.1.23, when the platform reports `running` or `partial` and the CLI
+  attests a locked guest, it prints `Status: locked` and an unlock hint. For
+  scripts check `enclava unlock-status --app <app> --json` (see `day-2.md`).
 - **It holds funds**: `/app/.wallet` and `/data` are on the encrypted volume.
   `enclava key backup` after the claim exports the recovery path to that volume —
   it does not copy the wallet; losing the password and the backup loses the sats.

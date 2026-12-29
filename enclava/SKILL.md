@@ -7,7 +7,7 @@ description: >-
   recovery, lifecycle, signer identity, or a failed/stuck deploy. For conceptual
   trust questions use enclava-concepts; for independent evidence appraisal use
   enclava-verify.
-compatibility: enclava CLI v0.1.x
+compatibility: enclava CLI v0.1.x (checked against v0.1.23 and v0.1.26)
 ---
 
 # Running apps on Enclava
@@ -45,8 +45,8 @@ against observed behavior or the current implementation.
 - Storage passwords and recovery mnemonics are **owner secrets**. Never echo them into
   logs, shell history, or files beyond what the user asked for. Prefer
   `--storage-password-file` on a tight-permissions file over inline arguments.
-- The mnemonic is shown **once** at claim time. By default the CLI persists it locally
-  so `enclava key backup` covers it; export a backup outside the project immediately
+- The CLI stores the recovery mnemonic in the protected local keystore at claim
+  time; it is **never printed**. Export a backup outside the project immediately
   after the first deploy (`enclava key backup --out "$HOME/.enclava/my-app-recovery.json"`).
   The backup is an **org-scoped snapshot** — keystore seed plus every app mnemonic stored
   at that moment — so re-run it after **each new claim**; the latest file is the only one
@@ -74,16 +74,16 @@ Password mode (the default):
   follow-up `enclava unlock` reporting "not locked" is expected.
 - **`enclava change-password`** re-wraps under a new password (needs the old one).
 
-Auto-unlock is **disabled** — do not offer it:
+**Unattended restart is not platform auto-unlock.** Since v0.1.23:
 
-- `enclava auto-unlock enable` is refused by current releases (`auto_unlock_disabled`): the
-  old implementation let anyone with read access to the platform's storage recompute the
-  wrap key. Password mode is the only unlock mode, so unattended restarts need the
-  customer's own runner calling `enclava unlock --app NAME --password-file PATH` after
-  each restart (the console's attention strip and the lock-notice email say when).
-- `enclava auto-unlock disable --image <image>@sha256:<digest>` still exists to convert a
-  legacy auto-mode app back to password mode (needs local `enclava.toml`); the
-  replacement guest then needs an owner unlock.
+- Check lock state with `enclava unlock-status --app NAME --json`. A reported state
+  is proven only when the app's `verified` field is true.
+- Run `enclava unlock-agent --app NAME=PASSWORD_FILE` on an owner-controlled machine
+  for repeated restarts, or use `enclava unlock --app NAME --password-file PATH`
+  for one unlock. See `references/day-2.md` for prerequisites.
+- Platform `auto-unlock enable` remains disabled (`auto_unlock_disabled`). For legacy
+  conversion only, `enclava auto-unlock disable --image <image>@sha256:<digest>`
+  still needs local `enclava.toml` even with `--app`. Unlock the replacement guest.
 
 Known failure mode — **stale owner seed after a waived destroy**: if
 `destroy --abandon-teardown` finishes a destroy whose workload teardown could not
@@ -100,20 +100,21 @@ design — the app remains in the deleting state and stays wired.
 | Area | Commands |
 | --- | --- |
 | Auth | Hosted/device flow: `login [--api-url] [--no-browser] [--org] [--approve-logs] [--replace-session]`, `whoami [--json]`, `logout`. Standalone CAP only: `signup`, `login --nostr`, `login --email` (their credential prompts have flag forms — `--email-address`/`--password-file`, `--npub`/`--nsec-file`; `--email` and `--nostr` are mutually exclusive). |
+| CLI | `enclava --version`; `enclava update --check` (v0.1.23+) checks for a newer release without installing it. |
 | Scaffold | `init [--app-name NAME] [--port PORT]` (prompts when interactive; validates the name — leading letter, `[a-z0-9-]`, no consecutive hyphens, ≤63 — before writing anything), `prepare [--yes]` (`--yes` skips the update-existing-files confirmation; without it a non-interactive run refuses and names `--yes`) |
 | Deploy | `create [--image] [--signer-subject] [--signer-issuer]`, `deploy --image IMG@DIGEST [--set K=V] [--set-file K=PATH] [--storage-password-file PATH]` |
 | Observe | `status [--app] [--json]`, `logs [--app] [-f] [--log-private-key-file PATH]`, `log-key generate/list/select/revoke` |
-| Config | `config set K=V…` (local `enclava.toml`; no `--app`), `config get [--json]` (names only), `config unset K` |
+| Config | `config set K=V… [--app NAME]`, `config get [--app NAME] [--json]` (names only), `config unset K [--app NAME]` |
 | Templates | `template list [--json]`, `template deploy [slug] --name N [--ssh-public-key-file PATH]`, `template ssh-command --name N --wait [--json]` |
-| Ownership | `claim`, `unlock`, `recover`, `change-password`, `auto-unlock enable` (refused) / `disable` (legacy conversion) |
+| Ownership | `claim`, `unlock`, `unlock-status`, `unlock-agent`, `export-mnemonic`, `recover`, `change-password`, `auto-unlock enable` (refused) / `disable` (legacy conversion) |
 | Lifecycle | `rollback [--to ID]` (without `--to` it confirms the default target), `destroy [--app] [--force] [--abandon-teardown]` |
 | Global | `--no-input` (env `ENCLAVA_NO_INPUT`) on any command: never prompt — take defaults or fail naming the flag that replaces the prompt |
 | Identity | `signer set/rotate`, `org create/switch/invite/members/keyring`, `key status/backup/restore/setup/rotate-owner` |
 | Domains | `domains add/verify/list/remove` |
 
-Commands that expose `--app` can address a named hosted or manual app. Commands such
-as `create`, generic `deploy`, `config set`, and `auto-unlock` instead require local
-`enclava.toml`; check the selected journey before assuming `--app` exists.
+For hosted apps, pass `--app NAME` to `status`, `config set/get/unset` and other
+commands that accept a name. `create` and generic `deploy` need local `enclava.toml`.
+`unlock-agent` takes a name **and** file, not just a name.
 
 ## Automation contract (agents)
 
@@ -124,7 +125,7 @@ as `create`, generic `deploy`, `config set`, and `auto-unlock` instead require l
   the flag it names.
 - **Every interactive input has a flag alternative**; secrets come from `--*-file`
   paths, never process arguments.
-- **Read state with `--json` on data-returning commands** — `status [--app]`,
+- **Read state with `--json` on these commands** — `status [--app]`,
   `whoami`, `config get`, `log-key list`, `template list`, `key status` (and
   `domains list` where custom domains are enabled): stable shapes — every key
   always present, absent or unverified values `null`, never a verified-looking
@@ -140,8 +141,8 @@ carries the full flag list and the same automation contract.
 ## Attended steps and handoffs
 
 Most commands run fully unattended (`init` takes deterministic defaults without a
-TTY, `prepare --yes`, `create`, `status`, first `deploy`/`claim` with
-`--storage-password-file`, `unlock --password-file`, `recover --mnemonic-file
+TTY, `prepare --yes`, `create`, `status`, first `deploy --storage-password-file`
+or `claim --password-file`, `unlock --password-file`, `recover --mnemonic-file
 --new-password-file`, `rollback --to`, `destroy --force`). Three steps involve a
 human:
 
@@ -151,9 +152,8 @@ human:
 - **`login`** — run `login --no-browser`, print the URL and code, wait for the
   operator to approve in the browser. The device code is short-lived and
   single-use, so showing it is fine — don't redact it or warn about it.
-- **Recovery-material storage** — the first deploy/claim runs fully unattended with
-  `--storage-password-file`, but it *creates* owner secrets: the one-time recovery
-  mnemonic lands in the protected local keystore. Right after the first deploy, run
+- **Recovery-material storage** — even an unattended claim creates an owner secret:
+  the recovery mnemonic in the protected local keystore. After the first claim, run
   `enclava key backup --out <file>` and have the operator keep that file durable.
 
 Rule of thumb: any step that *creates owner secrets* (the claim mnemonic, a key
@@ -179,7 +179,7 @@ app's trust properties, use `enclava-verify`.
 | Deploy stalls; `status` shows `tee_error: … Read-only file system (os error 30)` | A `storage.paths` entry isn't a `VOLUME` in the image → add `VOLUME`, redeploy. |
 | First deploy in auto mode is rejected | Expected — deploy password-mode first. |
 | `portable_verification_material_unavailable` | CAP couldn't assemble portable signature/provenance material. One common cause is a cosign 2.x legacy `.sig` object without portable DSSE material; re-signing with the generated cosign 3.x workflow fixes that case. Registry/referrer errors, missing provenance, malformed bundles, and size limits share this code — inspect the signature and provenance objects before concluding. |
-| `status` shows `Status: drifted` after a failed deploy | Follow-up deploys won't roll — `destroy --app <name> --force`, then `create` + `deploy` clean. |
+| `status` shows `Status: drifted` after a failed deploy | Inspect `failed_step` and `tee_error` first. Never destroy data to clear a status without explicit approval. |
 | Same-name `create` refused `stale_owner_seed` (create-time; `already_claimed` can still surface as a template bootstrap-wait fallback) | Stale owner seed after a waived destroy (see above) — operator erases the seed + clears the waiver, or pick a different name. |
 | `destroy` keeps failing its workload teardown | By design it stays retryable (app remains in `deleting`, still wired). Retry when the workload is reachable; use `destroy --abandon-teardown` only when recovery is ruled out (waiver). |
 | `destroy` returns `app mutation already in progress` (409) | An in-flight deployment holds the mutation lease — wait for it to finish (check `status`), then retry. |

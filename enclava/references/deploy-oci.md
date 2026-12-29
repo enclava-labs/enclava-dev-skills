@@ -157,8 +157,11 @@ jobs:
           push-to-registry: true
 ```
 
-The workflow prints a ready-to-run `enclava deploy --image <image>@<digest>` line at
-the end. The digest also appears on the GHCR package page, or via
+The verifier checks the BuildKit provenance attached to the image index, not the
+separate statement from `actions/attest-build-provenance`.
+
+The CLI-generated workflow also prints `enclava deploy --image <image>@<digest>`
+at the end. The digest appears on the GHCR package page, or via
 `docker buildx imagetools inspect <image>:<tag>`. If the cluster pulls anonymously,
 make the GHCR package public.
 
@@ -222,9 +225,10 @@ enclava status     # expect: Status: running, TEE: unlocked, Unlock: unlocked
 enclava key backup --out "$HOME/.enclava/my-app-recovery.json"
 ```
 
-If deploys will be unattended (restarts without a human), drive the unlock from
-your own runner — `enclava unlock --app <name> --password-file PATH` after each
-restart. Auto-unlock is disabled (`enclava auto-unlock enable` is refused).
+For unattended restarts, run `enclava unlock-agent --app my-app=PASSWORD_FILE`
+(v0.1.23+) on an owner-controlled machine. For a single restart use
+`enclava unlock --app my-app --password-file PATH`. Neither enables platform
+auto-unlock. See `day-2.md` for trust and file requirements.
 
 ## Common failures on this path
 
@@ -234,4 +238,4 @@ restart. Auto-unlock is disabled (`enclava auto-unlock enable` is refused).
 | `portable_verification_material_unavailable` | CAP could not assemble portable signature/provenance material. One common cause is a cosign 2.x legacy `.sig` object without portable DSSE material; re-signing with the generated cosign 3.x workflow fixes that case. Registry/referrer errors, missing provenance, malformed bundles, and size limits share this code — inspect both signature and provenance objects. |
 | Deploy rejected on signature/identity | Signer subject doesn't match what signed the image — check workflow filename/branch in the subject, re-run the `cosign verify` above. |
 | First deploy in auto mode fails | Expected — `auto` mode is disabled (`enclava auto-unlock enable` is refused too). Use password mode. |
-| `Status: drifted`, later deploys no-op | `enclava destroy --app <name> --force`, then `create` + `deploy` from clean (destroy first — the app name and escrow interact; see the day-2 reference before recreating with the same name). |
+| `Status: drifted` | Check `failed_step` and `tee_error` before deciding on recovery. Destroy deletes data; see `day-2.md` and get explicit approval first. |
